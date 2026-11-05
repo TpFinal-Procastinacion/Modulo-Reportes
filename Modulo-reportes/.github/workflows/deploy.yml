@@ -1,0 +1,68 @@
+# Cada push a main: corre los tests, publica la imagen en GitHub Container Registry
+# (ghcr.io/tpfinal-procastinacion/modulo-reportes) y le avisa a Dokploy (policloud)
+# para que la descargue y reinicie el módulo de reportes.
+#
+# Requiere el secret DOKPLOY_WEBHOOK_URL en el repo (Settings → Secrets and variables → Actions):
+# la "Webhook URL" de la pestaña Deployments de la app en Dokploy. Sin ese secret la imagen se
+# publica igual, pero hay que apretar "Deploy" en Dokploy a mano.
+name: Build y deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  IMAGE: ghcr.io/tpfinal-procastinacion/modulo-reportes
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Tests
+        run: mvn -B test
+
+  imagen:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Construir y publicar
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    needs: imagen
+    runs-on: ubuntu-latest
+    steps:
+      - name: Avisar a Dokploy
+        env:
+          WEBHOOK: ${{ secrets.DOKPLOY_WEBHOOK_URL }}
+        run: |
+          if [ -z "$WEBHOOK" ]; then
+            echo "::warning::Falta el secret DOKPLOY_WEBHOOK_URL: la imagen se publicó, pero hay que desplegar a mano en Dokploy."
+            exit 0
+          fi
+          curl -fsS -X POST -H "Content-Type: application/json" -d '{}' "$WEBHOOK"

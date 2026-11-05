@@ -1,0 +1,27 @@
+spring:
+  main:
+    web-application-type: none
+  rabbitmq:
+    host: ${RABBITMQ_HOST:}
+    port: ${RABBITMQ_PORT:}
+    username: ${RABBITMQ_USER:}
+    password: ${RABBITMQ_PASS:}
+
+reportes:
+  # memory: guarda en memoria y loguea cada evento (para probar sin base de datos).
+  # La implementación contra la base de reportes se activa con otro valor (ver EventStore).
+  store: ${REPORTES_STORE:memory}
+  # Zona horaria con la que se calcula event_date (el "día" de cada evento).
+  zone: ${REPORTES_ZONE:America/Argentina/Buenos_Aires}
+  # Solo con REPORTES_STORE=db.
+  db:
+    url: ${REPORTES_DB_URL:}
+    username: ${REPORTES_DB_USER:}
+    password: ${REPORTES_DB_PASS:}
+  retry:
+    max-attempts: ${REPORTES_RETRY_ATTEMPTS:3}
+    initial-backoff-ms: ${REPORTES_RETRY_BACKOFF_MS:500}
+
+logging:
+  level:
+    com.mtn.reportes: INFO

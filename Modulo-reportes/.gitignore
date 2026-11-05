@@ -1,0 +1,4 @@
+.env
+target/
+*-firebase-adminsdk-*.json
+tpfinal-demo-*.json
