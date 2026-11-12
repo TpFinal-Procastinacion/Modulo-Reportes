@@ -11,7 +11,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Guarda los eventos en memoria y loguea cada uno. Sirve para probar la conexión con el broker
- * sin base de datos; se pierde todo al reiniciar. Se reemplaza poniendo REPORTES_STORE=db.
+ * sin base de datos; se pierde todo al reiniciar. Se reemplaza poniendo REPORTES_STORE=db o firestore.
  */
 @Slf4j
 @Component

@@ -6,9 +6,9 @@ import com.mtn.reportes.event.RecordedEvent;
  * Dónde se guardan los eventos para las estadísticas (la DB de reportes y analytics).
  *
  * Es el límite entre la parte del broker y la de la base de datos: el consumidor solo conoce esta
- * interfaz. Para conectar la base real, crear una implementación anotada con
- * {@code @Component @ConditionalOnProperty(name = "reportes.store", havingValue = "db")}
- * y desplegar con {@code REPORTES_STORE=db}. Mientras tanto se usa {@link InMemoryEventStore}.
+ * interfaz. La implementación se elige con REPORTES_STORE: {@code memory} ({@link InMemoryEventStore},
+ * por defecto), {@code db} ({@link JdbcEventStore}, PostgreSQL) o {@code firestore}
+ * ({@link FirestoreEventStore}).
  *
  * Contrato que espera el consumidor:
  * <ul>

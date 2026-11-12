@@ -8,8 +8,10 @@ spring:
     password: ${RABBITMQ_PASS:}
 
 reportes:
-  # memory: guarda en memoria y loguea cada evento (para probar sin base de datos).
-  # La implementación contra la base de reportes se activa con otro valor (ver EventStore).
+  # Dónde se guardan los eventos (ver EventStore):
+  #   memory    → en memoria, para probar sin base de datos (se pierde al reiniciar)
+  #   db        → PostgreSQL (JdbcEventStore)
+  #   firestore → Firestore, colección report_events (FirestoreEventStore)
   store: ${REPORTES_STORE:memory}
   # Zona horaria con la que se calcula event_date (el "día" de cada evento).
   zone: ${REPORTES_ZONE:America/Argentina/Buenos_Aires}
@@ -18,6 +20,12 @@ reportes:
     url: ${REPORTES_DB_URL:}
     username: ${REPORTES_DB_USER:}
     password: ${REPORTES_DB_PASS:}
+  # Solo con REPORTES_STORE=firestore. Mismas variables que el Módulo de eventos.
+  firebase:
+    project-id: ${FIREBASE_PROJECT_ID:}
+    service-account-json: ${FIREBASE_SERVICE_ACCOUNT_JSON:}
+  firestore:
+    collection: ${REPORTES_FIRESTORE_COLLECTION:report_events}
   retry:
     max-attempts: ${REPORTES_RETRY_ATTEMPTS:3}
     initial-backoff-ms: ${REPORTES_RETRY_BACKOFF_MS:500}

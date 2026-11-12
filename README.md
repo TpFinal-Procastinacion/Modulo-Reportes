@@ -22,23 +22,50 @@ agreguen en el futuro.
 | Evento guardado | ACK |
 | Mismo mensaje entregado dos veces | ACK, se cuenta una sola vez (mismo `eventId`) |
 | JSON inválido o sin `eventType` | NACK → `reportes.eventos.dlq` |
-| La base falla 3 veces seguidas (500 ms, 1 s) | NACK → `reportes.eventos.dlq` |
+| La base (PostgreSQL o Firestore) falla 3 veces seguidas (500 ms, 1 s) | NACK → `reportes.eventos.dlq` |
 
 Cada evento se guarda como `RecordedEvent`: `eventId`, `eventType`, `userId`, `groupId`, `occurredAt`
 (timestamp del evento), `receivedAt` y el JSON completo (`payload`).
 
 ## Base de datos
 
-El consumidor guarda a través de la interfaz `repository/EventStore`. Hay dos implementaciones:
+El consumidor guarda a través de la interfaz `repository/EventStore`. Hay tres implementaciones:
 
 | `REPORTES_STORE` | Implementación | Para qué |
 |---|---|---|
 | `memory` (por defecto) | `InMemoryEventStore` | Probar sin base: guarda en memoria y loguea cada evento. Se pierde al reiniciar. |
 | `db` | `JdbcEventStore` | PostgreSQL. Necesita `REPORTES_DB_URL`, `REPORTES_DB_USER` y `REPORTES_DB_PASS`. |
+| `firestore` | `FirestoreEventStore` | Firestore, colección `report_events`. Necesita `FIREBASE_PROJECT_ID` y `FIREBASE_SERVICE_ACCOUNT_JSON`. |
 
-Con `memory` el módulo no se conecta a ninguna base (DataSource y Flyway solo existen con `db`).
+Cada modo solo se conecta a su base: con `memory` no hay ninguna, con `db` no se inicializa Firebase y con
+`firestore` no existen DataSource ni Flyway.
 
-### Tabla `ingesta.fact_events`
+### Colección `report_events` (Firestore)
+
+Firestore guarda el **estado actual** de la app (la racha de hoy); esta colección guarda la **historia** (qué
+pasó y cuándo), que solo existe porque el Módulo de eventos la detecta y la publica. Usa las mismas variables
+que el Módulo de eventos, así los dos apuntan al mismo proyecto. El Módulo de eventos no escucha esta
+colección, así que escribir en ella no genera eventos nuevos.
+
+Un documento por evento; el **id del documento es el `eventId`**. Se escribe con `create()`, que falla si el
+documento ya existe: un mensaje repetido no se cuenta doble.
+
+| Campo | Tipo | Contenido |
+|---|---|---|
+| `eventId` | string | SHA-256 de eventType + cuerpo (igual al id del documento) |
+| `eventType` | string | `streak_broken`, `challenge_started`, ... |
+| `userId`, `groupId`, `challengeId` | string o null | Según el tipo de evento |
+| `eventDate` | string | `'YYYY-MM-DD'`: día del evento en hora de Argentina (`REPORTES_ZONE`) |
+| `occurredAt` | timestamp | Timestamp del evento (null si no vino) |
+| `receivedAt` | timestamp | Cuándo lo recibió reportes |
+| `recordedAt` | timestamp | Cuándo se escribió (hora del servidor de Firestore) |
+| `payload` | map | El JSON completo, campo por campo (`payload.currentStreak`) |
+
+Si Firestore falla o no responde en 10 s, se reintenta igual que con PostgreSQL y después va a la cola de
+fallidos. Las reglas de seguridad de Firestore no aplican al Admin SDK; conviene que no le den acceso a
+`report_events` a la app del celular.
+
+### Tabla `ingesta.fact_events` (PostgreSQL)
 
 Se guarda en la **misma base que usan APIAdmin y el ETL** (`anti_procrastinacion`), así APIAdmin puede leer
 los eventos junto con sus tablas. Sigue su convención (constitution.md §3 de APIAdmin/ETL): timestamps en
@@ -88,6 +115,8 @@ notificaciones no lo reciba de nuevo); no se duplica porque conserva su `event_i
 | `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USER`, `RABBITMQ_PASS` | sí | — |
 | `REPORTES_STORE` | no | `memory` |
 | `REPORTES_DB_URL`, `REPORTES_DB_USER`, `REPORTES_DB_PASS` | solo con `REPORTES_STORE=db` | — |
+| `FIREBASE_PROJECT_ID`, `FIREBASE_SERVICE_ACCOUNT_JSON` (base64) | solo con `REPORTES_STORE=firestore` | — |
+| `REPORTES_FIRESTORE_COLLECTION` | no | `report_events` |
 | `REPORTES_ZONE` | no | `America/Argentina/Buenos_Aires` |
 | `REPORTES_RETRY_ATTEMPTS` / `REPORTES_RETRY_BACKOFF_MS` | no | `3` / `500` |
 
