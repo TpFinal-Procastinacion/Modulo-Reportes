@@ -6,6 +6,9 @@ spring:
     port: ${RABBITMQ_PORT:}
     username: ${RABBITMQ_USER:}
     password: ${RABBITMQ_PASS:}
+    virtual-host: ${RABBITMQ_VHOST:/}
+    ssl:
+      enabled: ${RABBITMQ_SSL:false}
 
 reportes:
   # Dónde se guardan los eventos (ver EventStore):

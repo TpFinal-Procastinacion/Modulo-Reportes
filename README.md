@@ -135,3 +135,82 @@ Listo cuando aparece `Started ReportesApplication`. Cada evento recibido aparece
 
 Igual que los otros módulos: `.github/workflows/deploy.yml` corre los tests, publica
 `ghcr.io/tpfinal-procastinacion/modulo-reportes` y avisa a Dokploy por el secret `DOKPLOY_WEBHOOK_URL`.
+
+## Conexión con el panel local
+
+El admin ahora consulta `GET /api/admin/analytics/events/summary?days=30`, con
+sesión de administrador y `X-Client-Timezone`. Acepta 7, 30 o 90 días de calendario,
+incluido hoy, y devuelve totales, usuarios/grupos distintos, cantidades por tipo
+y día y los últimos 20 eventos. Las lecturas están cacheadas por 15 segundos.
+El panel muestra la sección **Qué pasó en la app**, con un botón **Ver ejemplo**
+que usa datos ficticios solo en pantalla, sin escribirlos en la base.
+
+Para conectar este servicio a la misma base del admin, desde la raíz PROCAS:
+
+```bash
+APIAdmin/FastApi/service/.venv/bin/python -B Modulo-Reportes/scripts/run-local.py
+```
+
+El script lee las variables de PostgreSQL de `APIAdmin/FastApi/service/.env`,
+activa `REPORTES_STORE=db` y ejecuta el JAR. Si falta el JAR, compila con Maven;
+si cambiás Java, volvé a compilarlo. No imprime contraseñas ni modifica ese `.env`.
+Podés definir `REPORTES_DB_*` y `RABBITMQ_*` en `Modulo-Reportes/.env` para usar
+otros valores. Por defecto busca RabbitMQ en `localhost:5672` con guest/guest.
+RabbitMQ debe estar activo y el productor debe publicar en su exchange `eventos`.
+Para el servidor del equipo, usá su host y puerto AMQP en `RABBITMQ_HOST` y
+`RABBITMQ_PORT`. Si requiere TLS, definí `RABBITMQ_SSL=true` (habitualmente puerto
+5671); si usa un virtual host propio, definí `RABBITMQ_VHOST`. El puerto del panel
+web de RabbitMQ no sirve para recibir mensajes. Al conectarse, Reportes consume
+los mensajes disponibles en su cola y los eventos nuevos publicados en `eventos`.
+Flyway crea `ingesta.fact_events`; no hace falta ejecutar SQL manualmente.
+
+Comprobación de la API con PostgreSQL y Redis reales (fixtures en tabla temporal):
+
+```bash
+cd APIAdmin/FastApi/service
+.venv/bin/python -B scripts/check_events_integration.py
+```
+
+Sin tabla, la API responde `available=false`; con tabla vacía responde
+`available=true` y totales en cero. Una falla de PostgreSQL responde como error,
+para no confundir una desconexión con ausencia de eventos. El endpoint no expone
+el payload completo del evento. La fecha usa `occurred_at`, o `received_at` si
+no llegó una fecha válida; en ese caso el panel lo indica.
+
+## Caso demo en Firebase y panel local (19/11/2026)
+
+Se creó el caso sintético **DEMO · Grupo de estudio retoma la rutina** en el
+proyecto Firebase `tpfinal-demo`, documento
+`reportes_demo_cases/procas_reportes_demo_20261119`, con tres documentos en su
+subcolección `events`. Incluye una racha de siete días perdida, el inicio de un
+desafío de estudio de 25 minutos y su finalización. Resultado: 3 eventos,
+1 usuario (`demo-estudiante-reportes`) y 1 grupo (`demo-grupo-estudio`). Los IDs
+son identidades de ejemplo; no se crearon cuentas ni grupos reales.
+
+El script guarda el caso en Firestore, lo lee y publica los mensajes únicamente
+en la cola **local** `reportes.eventos` mediante el exchange por defecto. El
+consumidor Java de Reportes escribe `ingesta.fact_events`; el script no inserta
+filas de eventos en PostgreSQL. Se verifica que la API muestre los tres IDs y
+se invalida únicamente la caché del historial. No publica en `eventos` ni envía
+notificaciones. Esta es una publicación manual de prueba: no demuestra que esté
+ejecutándose el productor que detecta cambios de Firebase.
+
+Desde la raíz PROCAS:
+
+```bash
+APIAdmin/FastApi/service/.venv/bin/python -B Modulo-Reportes/scripts/seed-demo-case.py
+APIAdmin/FastApi/service/.venv/bin/python -B Modulo-Reportes/scripts/seed-demo-case.py --apply --project tpfinal-demo
+```
+
+El primer comando describe el destino sin escribir. El segundo requiere la API,
+PostgreSQL y Reportes activos, y RabbitMQ local con gestión HTTP en 15672 y
+credenciales locales guest/guest. La credencial Firebase proviene de la
+configuración existente del ETL; no se imprime ni se copia al script. Al
+reejecutar se reutilizan cuerpos y fechas guardados; Reportes deduplica por hash.
+El documento registra la última verificación local. No sobrescribe casos ajenos.
+
+En el panel, pulsar **Actualizar**, ir a **Qué pasó en la app** y consultar los
+últimos 7/30/90 días. Usar datos reales (si está activo el ejemplo ilustrativo,
+pulsar **Volver a datos reales**). Los datos son sintéticos persistidos para la
+prueba. Si se retiran después, hacerlo por los IDs exactos del caso en Firebase
+y PostgreSQL; borrar solo el documento padre no elimina la subcolección.
